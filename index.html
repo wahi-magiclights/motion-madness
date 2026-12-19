@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MOTION MADNESS: Definitely Not A Ripoff™</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+<style>
+  :root {
+    --bg-dark: #141226;
+    --card-bg: #231f42;
+    --accent-yellow: #ffd93d;
+    --accent-pink: #ff6b9d;
+    --accent-blue: #4dabf7;
+    --accent-mint: #51cf66;
+    --accent-purple: #9775fa;
+    --accent-orange: #ff922b;
+    --text-light: #fffdf7;
+    --shadow-soft: 0 10px 0 rgba(0,0,0,0.28);
+    --radius-xl: 28px;
+    --radius-lg: 20px;
+    --radius-md: 14px;
+  }
+
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg-dark);
+    font-family: 'Fredoka', 'Nunito', sans-serif;
+    color: var(--text-light);
+  }
+
+  /* Live Camera Background + Canvas Overlay */
+  #bg-video {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; transform: scaleX(-1);
+    z-index: 0; opacity: 0.92; background: #141226;
+  }
+  #game-canvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    z-index: 2; pointer-events: none;
+  }
+  #ui-layer {
+    position: fixed; inset: 0; bottom: 58px;
+    z-index: 10; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 20px; pointer-events: none;
+  }
+  .interactive { pointer-events: auto; }
+
+  /* Soft Nintendo / Jackbox Panels */
+  .panel {
+    background: rgba(35, 31, 66, 0.92);
+    border: 5px solid var(--text-light);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 12px 0 rgba(10,8,22,0.5), 0 0 40px rgba(0,0,0,0.35);
+    padding: 24px 30px;
+    max-width: 920px; width: 92%;
+    text-align: center;
+    backdrop-filter: blur(8px);
+    animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes popIn {
+    from { transform: scale(0.86); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .logo-title {
+    font-size: clamp(2.4rem, 5.5vw, 4.4rem);
+    font-weight: 700; line-height: 0.95;
+    color: var(--accent-yellow);
+    text-shadow: 0 6px 0 #c97b00, 0 12px 24px rgba(0,0,0,0.45);
+    margin: 0 0 6px 0; letter-spacing: 1px;
+  }
+  .logo-sub {
+    display: inline-block;
+    background: var(--accent-pink);
+    color: #fff; padding: 5px 18px;
+    border-radius: 999px; font-size: 1.05rem;
+    font-weight: 700; box-shadow: 0 4px 0 #b0285a;
+    margin-bottom: 18px; transform: rotate(-1.5deg);
+  }
+
+  /* Hand-Hoverable Rounded Buttons */
+  .btn-row {
+    display: flex; flex-wrap: wrap; gap: 16px;
+    justify-content: center; margin-top: 18px;
+  }
+  .btn {
+    position: relative; overflow: hidden;
+    background: var(--accent-blue);
+    color: #fff; border: 4px solid #fff;
+    border-radius: 999px; padding: 14px 28px;
+    font-family: 'Fredoka', sans-serif;
+    font-size: 1.25rem; font-weight: 700;
+    cursor: pointer; box-shadow: 0 6px 0 #1c6cb0;
+    transition: transform 0.12s ease;
+    pointer-events: auto;
+  }
+  .btn:hover, .btn.hovered { transform: translateY(-3px) scale(1.04); }
+  .btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #1c6cb0; }
+  .btn-yellow { background: var(--accent-yellow); color: #2b2100; box-shadow: 0 6px 0 #b88400; }
+  .btn-pink { background: var(--accent-pink); box-shadow: 0 6px 0 #a82856; }
+  .btn-mint { background: var(--accent-mint); color: #0b2e13; box-shadow: 0 6px 0 #268236; }
+  .btn-purple { background: var(--accent-purple); box-shadow: 0 6px 0 #5637b0; }
+  .btn-sm { padding: 10px 18px; font-size: 1rem; }
+
+  .hover-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
+    background: rgba(255,255,255,0.35);
+    pointer-events: none; transition: width 0.05s linear;
+  }
+
+  /* Host Speech Box (Typewriter) */
+  #host-box {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 20; width: min(860px, 92%);
+    background: rgba(255, 253, 247, 0.96);
+    color: #1e1a36;
+    border: 5px solid #1e1a36;
+    border-radius: 26px;
+    padding: 12px 20px;
+    display: none; align-items: center; gap: 16px;
+    box-shadow: 0 8px 0 rgba(0,0,0,0.35);
+    pointer-events: none;
+  }
+  #host-avatar {
+    width: 64px; height: 64px; flex-shrink: 0;
+    border-radius: 50%; background: var(--accent-yellow);
+    border: 4px solid #1e1a36;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2rem; box-shadow: 0 4px 0 rgba(0,0,0,0.18);
+  }
+  #host-name {
+    font-size: 0.85rem; text-transform: uppercase;
+    letter-spacing: 1px; color: var(--accent-pink);
+    font-weight: 800; margin-bottom: 2px;
+  }
+  #host-text { font-size: 1.15rem; font-weight: 600; line-height: 1.25; }
+
+  /* HUD during gameplay */
+  #hud {
+    position: fixed; top: 14px; left: 16px; right: 16px;
+    z-index: 15; display: none;
+    justify-content: space-between; align-items: flex-start;
+    pointer-events: none;
+  }
+  .hud-pill {
+    background: rgba(20, 18, 38, 0.86);
+    border: 4px solid #fff;
+    border-radius: 999px; padding: 8px 20px;
+    font-size: 1.25rem; font-weight: 700;
+    box-shadow: 0 5px 0 rgba(0,0,0,0.35);
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+
+  /* Pause Overlay when player leaves frame */
+  #lost-player-banner {
+    position: fixed; inset: 0; bottom: 58px;
+    z-index: 25; display: none;
+    align-items: center; justify-content: center;
+    background: rgba(15, 12, 30, 0.72);
+    backdrop-filter: blur(4px);
+  }
+
+  /* Mini-game Grid */
+  .mg-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 10px; max-height: 52vh; overflow-y: auto;
+    padding: 8px; margin-top: 10px;
+    pointer-events: auto;
+  }
+  .mg-card {
+    background: rgba(255,255,255,0.1);
+    border: 3px solid rgba(255,255,255,0.35);
+    border-radius: 16px; padding: 10px 8px;
+    cursor: pointer; transition: transform 0.12s, background 0.12s;
+    font-size: 0.92rem; font-weight: 700;
+  }
+  .mg-card:hover { transform: scale(1.04); background: rgba(255,217,61,0.28); border-color: var(--accent-yellow); }
+  .mg-card .mg-num { font-size: 0.78rem; color: var(--accent-yellow); }
+
+  /* QR Setup Grid */
+  .setup-split {
+    display: flex; flex-wrap: wrap; gap: 22px;
+    align-items: center; justify-content: center; margin-top: 12px;
+  }
+  #qr-wrap {
+    background: #fff; padding: 14px; border-radius: 20px;
+    border: 5px solid var(--accent-yellow);
+    box-shadow: 0 8px 0 rgba(0,0,0,0.3);
+  }
+  .status-box {
+    background: rgba(0,0,0,0.32); border-radius: 16px;
+    padding: 12px 16px; max-width: 420px; text-align: left;
+    font-size: 0.98rem; line-height: 1.4;
+    border: 2px solid rgba(255,255,255,0.2);
+  }
+  .error-text { color: #ff8787; font-weight: 700; }
+
+  /* Bottom Satirical News Ticker */
+  #ticker-bar {
+    position: fixed; bottom: 0; left: 0; right: 0; height: 58px;
+    z-index: 30; display: flex; align-items: stretch;
+    background: #100e20; border-top: 4px solid var(--accent-yellow);
+    box-shadow: 0 -6px 20px rgba(0,0,0,0.45);
+    overflow: hidden;
+  }
+  #ticker-label {
+    background: #d90429; color: #fff;
+    padding: 4px 18px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    flex-shrink: 0; z-index: 2;
+    border-right: 4px solid var(--accent-yellow);
+    line-height: 1;
+  }
+  #ticker-label .big { font-size: 1.2rem; font-weight: 900; letter-spacing: 1px; }
+  #ticker-label .small { font-size: 0.62rem; text-transform: lowercase; opacity: 0.92; letter-spacing: 0.8px; }
+  #ticker-track-wrap {
+    flex: 1; overflow: hidden; display: flex; align-items: center; position: relative;
+  }
+  #ticker-track {
+    white-space: nowrap; font-size: 1.15rem; font-weight: 700;
+    color: var(--text-light); padding-left: 100%;
+    animation: tickerScroll 190s linear infinite;
+  }
+  #ticker-track span.dot { color: var(--accent-yellow); margin: 0 22px; }
+  @keyframes tickerScroll {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-100%); }
+  }
+
+  /* Phone Camera Mode UI */
+  #phone-ui {
+    position: fixed; inset: 0; z-index: 50;
+    background: #141226; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+  }
+  #phone-preview {
+    width: 100%; max-width: 360px; border-radius: 24px;
+    border: 5px solid var(--accent-mint); transform: scaleX(-1);
+    margin: 14px 0; background: #000;
+  }
+
+  /* Top-right Fullscreen hint */
+  #fs-btn {
+    position: fixed; top: 14px; right: 16px; z-index: 28;
+    background: rgba(20,18,38,0.75); color: #fff;
+    border: 3px solid rgba(255,255,255,0.7); border-radius: 999px;
+    padding: 6px 14px; font-weight: 700; font-size: 0.85rem;
+    cursor: pointer; pointer-events: auto;
+  }
+</style>
+</head>
+<body>
+
+<video id="bg-video" autoplay playsinline muted></video>
+<canvas id="game-canvas"></canvas>
+
+<button id="fs-btn" onclick="toggleFullscreen()">⛶ Fullscreen (F)</button>
+
+<!-- HOST TYPEWRITER DIALOGUE -->
+<div id="host-box">
+  <div id="host-avatar">🤖</div>
+  <div>
+    <div id="host-name">CHIPPY (Definitely Underpaid Host)</div>
+    <div id="host-text"></div>
+  </div>
+</div>
+
+<!-- IN-GAME HUD -->
+<div id="hud">
+  <div class="hud-pill" id="hud-game">🎮 Mini-Game</div>
+  <div class="hud-pill" id="hud-timer" style="color: var(--accent-yellow);">⏱ 20s</div>
+  <div class="hud-pill" id="hud-score" style="color: var(--accent-mint);">⭐ 0</div>
+</div>
+
+<!-- PLAYER LOST PAUSE OVERLAY -->
+<div id="lost-player-banner">
+  <div class="panel" style="max-width: 500px;">
+    <h2 style="margin:0; color: var(--accent-yellow); font-size: 2rem;">WAIT—WHERE DID YOU GO?!</h2>
+    <p style="font-size: 1.15rem;">I can't see your gorgeous silhouette. Step back 2–3 meters in front of your iPhone camera to unpause!</p>
+  </div>
+</div>
+
+<!-- MAIN UI LAYER -->
+<div id="ui-layer"></div>
+
+<!-- BOTTOM NEWS TICKER -->
+<div id="ticker-bar">
+  <div id="ticker-label">
+    <span class="big">TOTALLY REAL</span>
+    <span class="small">breaking news</span>
+  </div>
+  <div id="ticker-track-wrap">
+    <div id="ticker-track"></div>
+  </div>
+</div>
+
+<!-- PHONE MODE UI -->
+<div id="phone-ui">
+  <h1 style="color: var(--accent-yellow); margin: 0 0 6px 0;">📱 Phone Camera Link</h1>
+  <p id="phone-status" style="margin: 0 0 10px 0; font-size: 1.1rem;">Tap the button below to turn your iPhone into the TV camera!</p>
+  <video id="phone-preview" autoplay playsinline muted></video>
+  <button class="btn btn-mint" id="phone-start-btn" onclick="startPhoneStream()">Start Camera & Send to TV</button>
+  <p style="font-size: 0.85rem; opacity: 0.75; margin-top: 14px;">Prop your phone dead-center on the TV. Keep this screen awake!</p>
+</div>
+
+<script>
+/* =====================================================================
+   1. SATIRICAL POP-CULTURE PARODY NEWS TICKER
+===================================================================== */
+const TICKER_HEADLINES = [
+  "Ariana Grando breaks an arm while licking a donut and accidentally gets launched to space",
+  "Selena Stopmez announces hiatus from social media for the 47th time this Tuesday",
+  "Taylor Swifftly releases 'Tortured Accountants Department' featuring 31 bonus spreadsheets",
+  "Benson Boomer does a backflip off a microwave, lands directly in a Grammy nomination",
+  "Timothée Chalamaybe spotted staring intensely at a bowl of unseasoned soup for 6 hours",
+  "Elon Muskratt renames Tuesday to 'X-Day' and charges $8 to use the letter E",
+  "Gordon Ramsay-ish yells at a toaster until it cries sourdough tears",
+  "Kanye West-ward announces album dropping 'whenever the clouds spell my name'",
+  "Beyoncé-later cancels gravity for 4 minutes to film a surprise visual album",
+  "Drake-down writes a sensitive voicemail to his own reflection in the microwave",
+  "Tom Hol-landed accidentally spoils the ending of a movie he isn't even in",
+  "Zenda-yeah refuses to blink during red carpet interview, wins Oscar anyway",
+  "Pedro Pas-cool adopts three more fictional children before finishing his coffee",
+  "Sabrina Carp-enter claims she's 'working late' because her espresso machine gained sentience",
+  "Justin Bie-brrr spotted wearing 14 oversized hoodies inside a sauna",
+  "Rihanna-maybe teases new album by dropping another shade of lip gloss shaped like a brick",
+  "Snoop Doggo elected mayor of a Minecraft server with 104% of the vote",
+  "Nicolas Cage-fight buys a haunted castle just to ask the ghost for acting tips",
+  "Lady Ga-gahh arrives at awards show inside a giant transparent air fryer",
+  "Billie Eilish-ly whispers a whole concert so quietly only neighborhood squirrels cheered",
+  "Mark Zucker-borg updates firmware, successfully laughs like a mammal for 0.4 seconds",
+  "Jeff Be-zoned launches Prime Shipping to the Moon; package still left behind a bush",
+  "Nintendo-ish lawyers sue a child for drawing a slightly round plumber on a napkin",
+  "EA-sports-pay-extra unlocks the 'Pause Game' button for just €4.99/month",
+  "Local gamer discovers standing up during video games counts as cardio, immediately sues"
+];
+
+(function initTicker() {
+  const track = document.getElementById('ticker-track');
+  const repeated = [...TICKER_HEADLINES, ...TICKER_HEADLINES];
+  track.innerHTML = repeated.map(h => `${h}<span class="dot">★</span>`).join('');
+})();
+
+/* =====================================================================
+   2. CORE STATE, WEBRTC / PHONE SETUP, CALIBRATION & LAG BUFFER
+===================================================================== */
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+const video = document.getElementById('bg-video');
+const uiLayer = document.getElementById('ui-layer');
+const hud = document.getElementById('hud');
+const hostBox = document.getElementById('host-box');
+const hostText = document.getElementById('host-text');
+const lostBanner = document.getElementById('lost-player-banner');
+
+let W = window.innerWidth, H = window.innerHeight;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Fullscreen & Wake Lock
+function toggleFullscreen() {
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(()=>{});
+  else document.exitFullscreen?.();
+}
+window.addEventListener('keydown', e => {
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+});
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+  } catch (e) {}
+}
+
+// Typewriter host (no voice!)
+let typeTimer = null;
+function hostSay(text, mood = '🤖', durationMs = 0) {
+  clearInterval(typeTimer);
+  hostBox.style.display = 'flex';
+  document.getElementById('host-avatar').textContent = mood;
+  hostText.textContent = '';
+  let i = 0;
+  typeTimer = setInterval(() => {
+    hostText.textContent += text[i++] || '';
+    if (i >= text.length) {
+      clearInterval(typeTimer);
+      if (durationMs > 0) setTimeout(() => { hostBox.style.display = 'none'; }, durationMs);
+    }
+  }, 24);
+}
+function hideHost() { clearInterval(typeTimer); hostBox.style.display = 'none'; }
+
+// Pose & Lag-Compensated History
+let poseData = null;          // latest normalized landmarks (mirrored X)
+let lastPoseTime = 0;
+let poseHistory = [];         // rolling ~250ms history for lag compensation
+let calib = { torsoH: 0.28, shoulderW: 0.18, ready: false };
+let camActive = false;
+let gameMode = 'setup';       // setup | calib | menu | story | mg-list | playing | result
+let storyAct = 0;
+let totalScore = 0;
+let hoverTarget = null;
+let hoverStart = 0;
+const HOVER_DURATION = 1150;
+
+// Check URL for phone mode
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('mode') === 'phone') {
+  document.getElementById('phone-ui').style.display = 'flex';
+  document.getElementById('ticker-bar').style.display = 'none';
+  document.getElementById('fs-btn').style.display = 'none';
+}
+
+// PHONE SIDE: Stream camera to laptop via PeerJS
+async function startPhoneStream() {
+  const statusEl = document.getElementById('phone-status');
+  const room = urlParams.get('room');
+  if (!room) { statusEl.textContent = 'Missing room code in QR link!'; return; }
+  await keepAwake();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    document.getElementById('phone-preview').srcObject = stream;
+    document.getElementById('phone-start-btn').style.display = 'none';
+    statusEl.textContent = 'Connecting to your TV over Wi-Fi...';
+
+    const peer = new Peer();
+    peer.on('open', () => {
+      const call = peer.call(room, stream);
+      statusEl.textContent = '✅ Connected! Leave this screen open on top of your TV.';
+      call.on('error', err => {
+        statusEl.innerHTML = `<span class="error-text">Connection error: ${err}. Check Wi-Fi or ad blockers.</span>`;
+      });
+    });
+    peer.on('error', err => {
+      statusEl.innerHTML = `<span class="error-text">PeerJS error: ${err.type}. Same Wi-Fi required!</span>`;
+    });
+  } catch (e) {
+    statusEl.innerHTML = `<span class="error-text">Camera denied: ${e.message}. Make sure you opened this on HTTPS in Safari.</span>`;
+  }
+}
+
+// LAPTOP SIDE: Setup QR & PeerJS Receiver
+let laptopPeer = null;
+function showSetupScreen() {
+  gameMode = 'setup';
+  hud.style.display = 'none';
+  hideHost();
+  const roomId = 'mm-' + Math.random().toString(36).substring(2, 8);
+  const phoneUrl = `${location.origin}${location.pathname}?mode=phone&room=${roomId}`;
+
+  uiLayer.innerHTML = `
+    <div class="panel interactive">
+      <h1 class="logo-title">MOTION MADNESS</h1>
+      <div class="logo-sub">Definitely Not A €60 Party Game™</div>
+      <div class="setup-split">
+        <div id="qr-wrap"></div>
+        <div class="status-box">
+          <div style="font-size:1.1rem; font-weight:700; color:var(--accent-yellow); margin-bottom:6px;">
+            1. Scan with your iPhone Camera
+          </div>
+          <div>Open in Safari (no app needed). Place your phone dead-center on the TV, facing you.</div>
+          <div id="conn-status" style="margin-top:10px; color:var(--accent-blue); font-weight:700;">
+            ⏳ Waiting for iPhone to connect...
+          </div>
+          <div style="margin-top:8px; font-size:0.84rem; opacity:0.8;">
+            Tip: If VPN / ad-blocker WebRTC protection blocks the phone link, open this page in <b>Microsoft Edge</b> or a <b>Guest Window</b>.
+          </div>
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-mint" onclick="startLaptopWebcam()">💻 Use Laptop Webcam (Backup)</button>
+        <button class="btn btn-purple btn-sm" onclick="skipToMenuNoCam()">🖱️ Mouse Demo Mode</button>
+      </div>
+    </div>
+  `;
+
+  try {
+    new QRCode(document.getElementById('qr-wrap'), {
+      text: phoneUrl, width: 170, height: 170,
+      colorDark: '#141226', colorLight: '#ffffff'
+    });
+  } catch (e) {
+    document.getElementById('qr-wrap').innerHTML = `<div style="color:#000; padding:10px;">QR Failed: open ${phoneUrl}</div>`;
+  }
+
+  try {
+    laptopPeer = new Peer(roomId);
+    laptopPeer.on('call', call => {
+      document.getElementById('conn-status').textContent = '📡 Phone detected! Starting video stream...';
+      call.answer();
+      call.on('stream', remoteStream => {
+        video.srcObject = remoteStream;
+        video.play();
+        camActive = true;
+        keepAwake();
+        initMediaPipe();
+        showCalibrationScreen();
+      });
+    });
+    laptopPeer.on('error', err => {
+      const st = document.getElementById('conn-status');
+      if (st) st.innerHTML = `<span class="error-text">❌ Connection blocked (${err.type}). Disable WebRTC leak protection / try Edge or Guest Window, or use Backup Webcam.</span>`;
+    });
+  } catch (e) {
+    const st = document.getElementById('conn-status');
+    if (st) st.innerHTML = `<span class="error-text">❌ PeerJS could not start. Check internet/extensions.</span>`;
+  }
+}
+
+async function startLaptopWebcam() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+    video.srcObject = stream;
+    await video.play();
+    camActive = true;
+    keepAwake();
+    initMediaPipe();
+    showCalibrationScreen();
+  } catch (e) {
+    alert('Could not access webcam: ' + e.message);
+  }
+}
+
+function skipToMenuNoCam() {
+  camActive = false;
+  calib.ready = true;
+  showMainMenu();
+}
+
+// MediaPipe Pose Initialization
+let mpPose = null;
+let processingPose = false;
+function initMediaPipe() {
+  if (typeof Pose === 'undefined') {
+    hostSay("Whoa, MediaPipe didn't load from CDN. Check your Wi-Fi! Using mouse backup.", '😵');
+    return;
+  }
+  mpPose = new Pose({
+    locateFile: file => `https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/${file}`
+  });
+  mpPose.setOptions({
+    modelComplexity: 1,
+    smoothLandmarks: true,
+    enableSegmentation: false,
+    minDetectionConfidence: 0.55,
+    minTrackingConfidence: 0.5
+  });
+  mpPose.onResults(results => {
+    if (results.poseLandmarks) {
+      // Mirror X so left/right match the TV reflection
+      const mirrored = results.poseLandmarks.map(lm => ({
+        x: 1 - lm.x, y: lm.y, z: lm.z, visibility: lm.visibility
+      }));
+      poseData = mirrored;
+      lastPoseTime = performance.now();
+      poseHistory.push({ t: lastPoseTime, lm: mirrored });
+      while (poseHistory.length > 0 && lastPoseTime - poseHistory[0].t > 260) {
+        poseHistory.shift();
+      }
+    }
+    processingPose = false;
+  });
+  pumpVideoToPose();
+}
+
+async function pumpVideoToPose() {
+  if (camActive && mpPose && video.readyState >= 2 && !processingPose) {
+    processingPose = true;
+    try { await mpPose.send({ image: video }); } catch (e) { processingPose = false; }
+  }
+  requestAnimationFrame(pumpVideoToPose);
+}
+
+// Mouse fallback for testing without camera
+let mouseHand = { x: 0.5, y: 0.5 };
+window.addEventListener('mousemove', e => {
+  if (!camActive) {
+    mouseHand = { x: e.clientX / W, y: e.clientY / H };
+    lastPoseTime = performance.now();
+  }
+});
+
+// Get hand points (with lag-compensation option)
+function getHands() {
+  if (!camActive) return [mouseHand];
+  if (!poseData) return [];
+  const res = [];
+  const lw = poseData[15], rw = poseData[16];
+  if (lw && lw.visibility > 0.35) res.push({ x: lw.x, y: lw.y, side: 'L' });
+  if (rw && rw.visibility > 0.35) res.push({ x: rw.x, y: rw.y, side: 'R' });
+  return res;
+}
+function getLagCompensatedHands() {
+  if (!camActive) return [mouseHand];
+  const pts = [];
+  const samples = poseHistory.slice(-5); // last ~180-250ms
+  for (const s of samples) {
+    const lw = s.lm[15], rw = s.lm[16];
+    if (lw && lw.visibility > 0.3) pts.push({ x: lw.x, y: lw.y });
+    if (rw && rw.visibility > 0.3) pts.push({ x: rw.x, y: rw.y });
+  }
+  return pts;
+}
+function getHead() {
+  if (!camActive) return mouseHand;
+  if (poseData && poseData[0]) return { x: poseData[0].x, y: poseData[0].y };
+  return { x: 0.5, y: 0.3 };
+}
+
+/* =====================================================================
+   3. CALIBRATION SCREEN
+===================================================================== */
+function showCalibrationScreen() {
+  gameMode = 'calib';
+  hostSay("Stand back 2–3 meters and hold still! I'm measuring your majestic wingspan.", '📏');
+  let holdMs = 0;
+  let lastT = performance.now();
+
+  uiLayer.innerHTML = `
+    <div class="panel" style="max-width:520px; background:rgba(20,18,38,0.65);">
+      <h2 style="margin:0; color:var(--accent-yellow); font-size:2rem;">Quick Calibration</h2>
+      <p style="font-size:1.15rem;">Stand in frame facing your phone so I can see your shoulders and hips.</p>
+      <div style="background:rgba(255,255,255,0.2); height:22px; border-radius:999px; overflow:hidden; margin:16px 0;">
+        <div id="calib-bar" style="width:0%; height:100%; background:var(--accent-mint); transition:width 0.1s;"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-sm btn-purple" onclick="calib.ready=true; showMainMenu();">Skip Calibration</button>
+      </div>
+    </div>
+  `;
+
+  function checkCalib() {
+    if (gameMode !== 'calib') return;
+    const now = performance.now();
+    const dt = now - lastT; lastT = now;
+    if (poseData && poseData[11] && poseData[12] && poseData[23]) {
+      const shW = Math.hypot(poseData[11].x - poseData[12].x, poseData[11].y - poseData[12].y);
+      const tH = Math.abs(poseData[23].y - poseData[11].y);
+      if (shW > 0.08 && tH > 0.12) {
+        holdMs += dt;
+        calib.shoulderW = shW;
+        calib.torsoH = tH;
+      } else holdMs = Math.max(0, holdMs - dt);
+    }
+    const pct = Math.min(100, (holdMs / 1800) * 100);
+    const bar = document.getElementById('calib-bar');
+    if (bar) bar.style.width = pct + '%';
+    if (pct >= 100) {
+      calib.ready = true;
+      showMainMenu();
+      return;
+    }
+    requestAnimationFrame(checkCalib);
+  }
+  checkCalib();
+}
+
+/* =====================================================================
+   4. MAIN MENU, STORY MODE & 26 MINI-GAMES LIST
+===================================================================== */
+function showMainMenu() {
+  gameMode = 'menu';
+  hud.style.display = 'none';
+  lostBanner.style.display = 'none';
+  hostSay("Welcome to MOTION MADNESS! Hover your hand over a button—no couch potato remotes allowed.", '🎉');
+  uiLayer.innerHTML = `
+    <div class="panel interactive">
+      <h1 class="logo-title">MOTION MADNESS</h1>
+      <div class="logo-sub">26 Full-Body Mini-Games • Zero Dignity Left</div>
+      <div style="font-size:1.2rem; color:var(--accent-yellow); margin:8px 0;">
+        Total Party Score: <b id="menu-total-score">${totalScore}</b> ⭐
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-yellow hoverable" onclick="startStoryAct()">📖 Story Mode (Act ${storyAct+1}/4)</button>
+        <button class="btn btn-pink hoverable" onclick="showMiniGameList()">🎮 All 26 Mini-Games</button>
+        <button class="btn btn-mint hoverable" onclick="startRandomMiniGame()">🎲 Quick Chaos</button>
+      </div>
+      <div class="btn-row">
+        <button class="btn btn-purple btn-sm hoverable" onclick="showCalibrationScreen()">📏 Recalibrate</button>
+        <button class="btn btn-sm hoverable" onclick="showSetupScreen()">📱 Switch Camera</button>
+      </div>
+    </div>
+  `;
+}
+
+const STORY_ACTS = [
+  {
+    title: "Act 1: The Day-One Patch",
+    intro: "Welcome, Player! Wait—before we start, let's acknowledge the elephant in the room: I'm a text box inside a free HTML file pretending to be a €60 AAA party game. Prove you can survive 3 warm-up trials!",
+    games: [0, 3, 9]
+  },
+  {
+    title: "Act 2: Microtransaction Alley",
+    intro: "Corporate wants us to add a battle pass for jumping. I refused, so they replaced my voice actor with this typewriter font. Dodge, punch, and slice your way to freedom!",
+    games: [1, 4, 5]
+  },
+  {
+    title: "Act 3: Unnecessary Motion Controls",
+    intro: "Remember 2010 when every game forced you to wave your arms for no reason? We brought it back—ironically! Or unironically. Honestly I can't tell anymore.",
+    games: [2, 12, 19]
+  },
+  {
+    title: "Act 4: The Final Boss (The Algorithm)",
+    intro: "Oh no! The Recommendation Algorithm has achieved sentience and thinks you want 400 more identical videos. Defeat it with your bare hands and questionable cardio!",
+    games: [25]
+  }
+];
+
+let storyQueue = [];
+function startStoryAct() {
+  const act = STORY_ACTS[storyAct % STORY_ACTS.length];
+  gameMode = 'story';
+  storyQueue = [...act.games];
+  hostSay(act.intro, '🎬');
+  uiLayer.innerHTML = `
+    <div class="panel interactive">
+      <h2 style="color:var(--accent-yellow); font-size:2.2rem; margin:0 0 10px 0;">${act.title}</h2>
+      <p style="font-size:1.2rem; line-height:1.45;">${act.intro}</p>
+      <div class="btn-row">
+        <button class="btn btn-mint hoverable" onclick="nextStoryGame()">Let's Go! ▶</button>
+        <button class="btn btn-sm hoverable" onclick="showMainMenu()">Back</button>
+      </div>
+    </div>
+  `;
+}
+function nextStoryGame() {
+  if (storyQueue.length === 0) {
+    storyAct = (storyAct + 1) % STORY_ACTS.length;
+    showMainMenu();
+    return;
+  }
+  const idx = storyQueue.shift();
+  launchMiniGame(idx, true);
+}
+
+/* =====================================================================
+   5. ALL 26 MINI-GAMES ENGINE
+===================================================================== */
+const MINIGAMES = [
+  { name: "Flying Toasters", type: "dodge", emoji: "🍞", time: 18, tip: "Dodge incoming breakfast appliances!" },
+  { name: "Meteor Mash", type: "punch", emoji: "☄️", time: 18, tip: "Punch falling meteors before they land!" },
+  { name: "Laser Limbo", type: "dodge_h", emoji: "🚨", time: 18, tip: "Duck under high lasers & hop low ones!" },
+  { name: "Pose Police", type: "pose", emoji: "🕺", time: 20, tip: "Match the exact arm silhouette!" },
+  { name: "Fruit Slicer Deluxe", type: "punch", emoji: "🍉", time: 18, tip: "Swipe fast to slice flying fruit!" },
+  { name: "Bubble Pop Frenzy", type: "catch", emoji: "🫧", time: 18, tip: "Pop as many bubbles as you can!" },
+  { name: "Shield Block", type: "catch", emoji: "🛡️", time: 18, tip: "Block incoming arrows with your gloves!" },
+  { name: "Tightrope Panic", type: "balance", emoji: "🎪", time: 16, tip: "Keep your head centered inside the green zone!" },
+  { name: "Sweeper Jump", type: "dodge_h", emoji: "🧹", time: 18, tip: "Dodge the sweeping party bars!" },
+  { name: "Star Catcher", type: "catch", emoji: "⭐", time: 18, tip: "Grab falling gold stars!" },
+  { name: "Whack-a-Mole Arms", type: "target", emoji: "🔨", time: 18, tip: "Smash the glowing targets fast!" },
+  { name: "Rhythm Clap", type: "clap", emoji: "👏", time: 18, tip: "Clap hands together on the flash!" },
+  { name: "Freeze Frame", type: "freeze", emoji: "🧊", time: 20, tip: "Move on GREEN, freeze completely on RED!" },
+  { name: "Balloon Keep-Up", type: "balloon", emoji: "🎈", time: 18, tip: "Don't let the balloon hit the floor!" },
+  { name: "Traffic Cop", type: "swipe", emoji: "🚦", time: 18, tip: "Wave your hand in the arrow direction!" },
+  { name: "Ninja Duck", type: "dodge_h", emoji: "🥷", time: 18, tip: "Duck the flying shuriken beams!" },
+  { name: "Coin Magnet", type: "catch", emoji: "🪙", time: 18, tip: "Sweep both hands to grab coins!" },
+  { name: "Mirror Match", type: "pose", emoji: "🪞", time: 20, tip: "Hold the requested pose accurately!" },
+  { name: "Asteroid Dodge", type: "dodge", emoji: "🪨", time: 18, tip: "Keep your head away from asteroids!" },
+  { name: "Boxing Speedbag", type: "target", emoji: "🥊", time: 16, tip: "Punch alternating speedbags!" },
+  { name: "Simon Says Body", type: "pose", emoji: "📣", time: 20, tip: "Follow the pose command fast!" },
+  { name: "Rainbow Painter", type: "target", emoji: "🌈", time: 18, tip: "Hit the glowing nodes to paint!" },
+  { name: "Earthquake Squat", type: "squat", emoji: "🌋", time: 16, tip: "Squat low when the screen shakes!" },
+  { name: "Bomb Defuser", type: "balance", emoji: "💣", time: 16, tip: "Stay calm inside the safe ring!" },
+  { name: "Confetti Catch", type: "catch", emoji: "🎊", time: 18, tip: "Grab gold confetti, dodge bombs!" },
+  { name: "BOSS: The Algorithm", type: "boss", emoji: "👁️", time: 24, tip: "Dodge lasers & punch the boss core!" }
+];
+
+function showMiniGameList() {
+  gameMode = 'mg-list';
+  hideHost();
+  const cards = MINIGAMES.map((m, i) => `
+    <div class="mg-card" onclick="launchMiniGame(${i}, false)">
+      <div class="mg-num">#${i+1} • ${m.time}s</div>
+      <div style="font-size:1.5rem;">${m.emoji}</div>
+      <div>${m.name}</div>
+    </div>
+  `).join('');
+  uiLayer.innerHTML = `
+    <div class="panel interactive">
+      <h2 style="margin:0; color:var(--accent-yellow);">All 26 Mini-Games</h2>
+      <div class="mg-grid">${cards}</div>
+      <div class="btn-row"><button class="btn btn-sm hoverable" onclick="showMainMenu()">← Back to Menu</button></div>
+    </div>
+  `;
+}
+
+function startRandomMiniGame() {
+  const idx = Math.floor(Math.random() * MINIGAMES.length);
+  launchMiniGame(idx, false);
+}
+
+// Active mini-game state
+let activeMG = null;
+let mgScore = 0;
+let mgTimeLeft = 0;
+let mgEntities = [];
+let mgSpawnTimer = 0;
+let mgIsStory = false;
+let mgPoseIdx = 0;
+let mgPoseHold = 0;
+let mgFreezeRed = false;
+let mgFreezeTimer = 0;
+let mgBalloon = null;
+let mgClapCooldown = 0;
+
+const POSES = [
+  { name: "T-POSE", check: (lw, rw, ls, rs) => lw && rw && Math.abs(lw.y - ls.y) < 0.14 && Math.abs(rw.y - rs.y) < 0.14 && Math.abs(lw.x - rw.x) > calib.shoulderW * 2.1 },
+  { name: "HANDS UP!", check: (lw, rw, ls, rs) => lw && rw && lw.y < ls.y - 0.14 && rw.y < rs.y - 0.14 },
+  { name: "DISCO LEFT", check: (lw, rw, ls, rs) => lw && rw && lw.y < ls.y - 0.12 && rw.y > rs.y + 0.05 },
+  { name: "DISCO RIGHT", check: (lw, rw, ls, rs) => lw && rw && rw.y < rs.y - 0.12 && lw.y > ls.y + 0.05 }
+];
+
+function launchMiniGame(idx, isStory = false) {
+  activeMG = MINIGAMES[idx];
+  mgIsStory = isStory;
+  mgScore = 0;
+  mgTimeLeft = activeMG.time;
+  mgEntities = [];
+  mgSpawnTimer = 0;
+  mgPoseIdx = Math.floor(Math.random() * POSES.length);
+  mgPoseHold = 0;
+  mgFreezeRed = false;
+  mgFreezeTimer = 2.5;
+  mgBalloon = { x: 0.5, y: 0.25, vx: 0.12, vy: 0 };
+  gameMode = 'playing';
+
+  uiLayer.innerHTML = '';
+  hud.style.display = 'flex';
+  document.getElementById('hud-game').textContent = `${activeMG.emoji} ${activeMG.name}`;
+  document.getElementById('hud-score').textContent = `⭐ 0`;
+  hostSay(activeMG.tip, activeMG.emoji, 3800);
+}
+
+function finishMiniGame() {
+  gameMode = 'result';
+  totalScore += mgScore;
+  hud.style.display = 'none';
+  const verdict = mgScore >= 80 ? "ABSOLUTE LEGEND! Nintendo might sue us for this quality." :
+                  mgScore >= 30 ? "Solid hustle! Your arms are slightly less noodle-like." :
+                  "Yikes... did you play that while sitting on the sofa?";
+  hostSay(verdict, mgScore >= 80 ? '🏆' : '😅');
+  uiLayer.innerHTML = `
+    <div class="panel interactive" style="max-width:540px;">
+      <div style="font-size:3rem;">${activeMG.emoji}</div>
+      <h2 style="margin:4px 0; color:var(--accent-yellow); font-size:2.2rem;">${activeMG.name} Complete!</h2>
+      <div style="font-size:2.4rem; font-weight:800; color:var(--accent-mint); margin:10px 0;">+${mgScore} PTS</div>
+      <div class="btn-row">
+        ${mgIsStory ? `<button class="btn btn-mint hoverable" onclick="nextStoryGame()">Next Story Trial ▶</button>` : `<button class="btn btn-mint hoverable" onclick="startRandomMiniGame()">Next Random 🎲</button>`}
+        <button class="btn btn-purple hoverable" onclick="showMainMenu()">Main Menu</button>
+      </div>
+    </div>
+  `;
+}
+
+/* =====================================================================
+   6. MAIN RENDER & GAME LOOP (60fps + Lag-Compensated Collisions)
+===================================================================== */
+let lastFrame = performance.now();
+function loop() {
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - lastFrame) / 1000);
+  lastFrame = now;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Check if player left the camera frame during gameplay
+  const lost = camActive && gameMode === 'playing' && (now - lastPoseTime > 1500);
+  lostBanner.style.display = lost ? 'flex' : 'none';
+
+  // Draw soft cartoon gloves for hands
+  const hands = getHands();
+  hands.forEach((h, i) => {
+    const gx = h.x * W, gy = h.y * H;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(gx, gy, 24, 0, Math.PI * 2);
+    ctx.fillStyle = i === 0 ? '#ffd93d' : '#ff6b9d';
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    ctx.fillStyle = '#1e1a36';
+    ctx.font = 'bold 20px Fredoka';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(i === 0 ? '✋' : '🤚', gx, gy + 1);
+    ctx.restore();
+  });
+
+  // Hand-Hover Selection on Menu Buttons
+  if ((gameMode === 'menu' || gameMode === 'result' || gameMode === 'story') && camActive && hands.length > 0) {
+    let hitBtn = null;
+    const btns = document.querySelectorAll('.hoverable');
+    btns.forEach(btn => {
+      const r = btn.getBoundingClientRect();
+      const inside = hands.some(h => {
+        const x = h.x * W, y = h.y * H;
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      });
+      if (inside) hitBtn = btn;
+      else btn.classList.remove('hovered');
+      const fill = btn.querySelector('.hover-fill');
+      if (fill && !inside) fill.style.width = '0%';
+    });
+    if (hitBtn) {
+      hitBtn.classList.add('hovered');
+      if (!hitBtn.querySelector('.hover-fill')) {
+        const f = document.createElement('div');
+        f.className = 'hover-fill';
+        hitBtn.appendChild(f);
+      }
+      if (hoverTarget !== hitBtn) { hoverTarget = hitBtn; hoverStart = now; }
+      const prog = Math.min(1, (now - hoverStart) / HOVER_DURATION);
+      hitBtn.querySelector('.hover-fill').style.width = (prog * 100) + '%';
+      if (prog >= 1) { hoverTarget = null; hitBtn.click(); }
+    } else hoverTarget = null;
+  }
+
+  // Run Active Mini-Game
+  if (gameMode === 'playing' && !lost && activeMG) {
+    mgTimeLeft -= dt;
+    document.getElementById('hud-timer').textContent = `⏱ ${Math.max(0, Math.ceil(mgTimeLeft))}s`;
+    document.getElementById('hud-score').textContent = `⭐ ${mgScore}`;
+    updateAndDrawMG(dt, hands, getLagCompensatedHands(), getHead());
+    if (mgTimeLeft <= 0) finishMiniGame();
+  }
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+function updateAndDrawMG(dt, hands, lagHands, head) {
+  const t = activeMG.type;
+  ctx.save();
+
+  if (t === 'catch' || t === 'punch' || t === 'dodge') {
+    mgSpawnTimer -= dt;
+    if (mgSpawnTimer <= 0) {
+      mgSpawnTimer = t === 'dodge' ? 0.85 : 0.72;
+      mgEntities.push({
+        x: 0.1 + Math.random() * 0.8,
+        y: -0.06,
+        vy: 0.24 + Math.random() * 0.16,
+        vx: (Math.random() - 0.5) * 0.08,
+        r: t === 'punch' ? 0.062 : 0.055,
+        bad: t === 'dodge' || (activeMG.name === 'Confetti Catch' && Math.random() < 0.28)
+      });
+    }
+    for (let i = mgEntities.length - 1; i >= 0; i--) {
+      const e = mgEntities[i];
+      e.x += e.vx * dt; e.y += e.vy * dt;
+      ctx.font = `${Math.round(e.r * H * 2.1)}px sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(e.bad ? '💣' : activeMG.emoji, e.x * W, e.y * H);
+
+      // Lag-compensated collision check!
+      let hit = false;
+      if (t === 'dodge') {
+        if (Math.hypot(e.x - head.x, e.y - head.y) < e.r + 0.07) {
+          mgScore = Math.max(0, mgScore - 10); hit = true;
+        }
+      } else {
+        hit = lagHands.some(h => Math.hypot(e.x - h.x, e.y - h.y) < e.r + 0.085);
+        if (hit) mgScore += e.bad ? -10 : 15;
+      }
+      if (hit || e.y > 1.08) {
+        if (!hit && t === 'dodge') mgScore += 5;
+        mgEntities.splice(i, 1);
+      }
+    }
+  } else if (t === 'target') {
+    if (mgEntities.length < 2) {
+      mgEntities.push({ x: 0.15 + Math.random() * 0.7, y: 0.2 + Math.random() * 0.55, r: 0.065 });
+    }
+    for (let i = mgEntities.length - 1; i >= 0; i--) {
+      const e = mgEntities[i];
+      ctx.beginPath(); ctx.arc(e.x * W, e.y * H, e.r * H, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,217,61,0.85)'; ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.font = '38px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(activeMG.emoji, e.x * W, e.y * H);
+      if (lagHands.some(h => Math.hypot(e.x - h.x, e.y - h.y) < e.r + 0.07)) {
+        mgScore += 20; mgEntities.splice(i, 1);
+      }
+    }
+  } else if (t === 'dodge_h') {
+    mgSpawnTimer -= dt;
+    if (mgSpawnTimer <= 0) {
+      mgSpawnTimer = 1.9;
+      mgEntities.push({ y: Math.random() < 0.5 ? 0.28 : 0.72, life: 1.5, max: 1.5 });
+    }
+    for (let i = mgEntities.length - 1; i >= 0; i--) {
+      const e = mgEntities[i]; e.life -= dt;
+      ctx.fillStyle = e.life < 0.5 ? 'rgba(255,50,80,0.75)' : 'rgba(255,217,61,0.45)';
+      ctx.fillRect(0, (e.y - 0.06) * H, W, 0.12 * H);
+      if (e.life < 0.2 && Math.abs(head.y - e.y) < 0.12) mgScore = Math.max(0, mgScore - 15);
+      if (e.life <= 0) { mgScore += 15; mgEntities.splice(i, 1); }
+    }
+  } else if (t === 'pose') {
+    const p = POSES[mgPoseIdx];
+    ctx.fillStyle = 'rgba(20,18,38,0.85)';
+    ctx.fillRect(W/2 - 180, 90, 360, 64);
+    ctx.fillStyle = '#ffd93d'; ctx.font = 'bold 34px Fredoka'; ctx.textAlign = 'center';
+    ctx.fillText(p.name, W/2, 132);
+    let ok = false;
+    if (poseData && poseData[11] && poseData[12] && poseData[15] && poseData[16]) {
+      ok = p.check(poseData[15], poseData[16], poseData[11], poseData[12]);
+    }
+    if (ok) mgPoseHold += dt; else mgPoseHold = Math.max(0, mgPoseHold - dt * 0.5);
+    ctx.fillStyle = '#51cf66';
+    ctx.fillRect(W/2 - 150, 162, 300 * Math.min(1, mgPoseHold / 0.8), 16);
+    if (mgPoseHold >= 0.8) {
+      mgScore += 40; mgPoseHold = 0; mgPoseIdx = (mgPoseIdx + 1) % POSES.length;
+    }
+  } else if (t === 'balance' || t === 'squat') {
+    const targetY = t === 'squat' ? 0.58 : 0.35;
+    ctx.strokeStyle = '#51cf66'; ctx.lineWidth = 6;
+    ctx.strokeRect(W * 0.38, (targetY - 0.12) * H, W * 0.24, 0.24 * H);
+    const inZone = head.x > 0.38 && head.x < 0.62 && Math.abs(head.y - targetY) < 0.14;
+    if (inZone) mgScore += Math.round(dt * 30);
+  } else if (t === 'freeze') {
+    mgFreezeTimer -= dt;
+    if (mgFreezeTimer <= 0) { mgFreezeRed = !mgFreezeRed; mgFreezeTimer = mgFreezeRed ? 1.8 : 2.6; }
+    ctx.fillStyle = mgFreezeRed ? 'rgba(220,40,60,0.28)' : 'rgba(60,210,100,0.2)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 48px Fredoka'; ctx.textAlign = 'center';
+    ctx.fillText(mgFreezeRed ? '🛑 FREEZE!' : '🟢 MOVE!', W/2, 130);
+    if (!mgFreezeRed) mgScore += Math.round(dt * 12);
+  } else if (t === 'balloon') {
+    const b = mgBalloon;
+    b.vy += 0.45 * dt; b.x += b.vx * dt; b.y += b.vy * dt;
+    if (b.x < 0.08 || b.x > 0.92) b.vx *= -1;
+    if (b.y > 0.9) { b.y = 0.9; b.vy = -0.35; mgScore = Math.max(0, mgScore - 10); }
+    if (lagHands.some(h => Math.hypot(b.x - h.x, b.y - h.y) < 0.11) && b.vy > -0.1) {
+      b.vy = -0.42; b.vx = (Math.random() - 0.5) * 0.3; mgScore += 15;
+    }
+    ctx.font = '86px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🎈', b.x * W, b.y * H);
+  } else if (t === 'clap' || t === 'swipe') {
+    mgClapCooldown = Math.max(0, mgClapCooldown - dt);
+    if (hands.length === 2 && Math.hypot(hands[0].x - hands[1].x, hands[0].y - hands[1].y) < 0.12 && mgClapCooldown <= 0) {
+      mgScore += 25; mgClapCooldown = 0.5;
+    }
+    ctx.fillStyle = '#ffd93d'; ctx.font = 'bold 42px Fredoka'; ctx.textAlign = 'center';
+    ctx.fillText(activeMG.type === 'clap' ? 'CLAP NOW! 👏' : 'WAVE FAST! 👋', W/2, 140);
+  } else if (t === 'boss') {
+    const bx = 0.5 + Math.sin(performance.now() * 0.002) * 0.25, by = 0.32;
+    ctx.font = '120px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('👁️', bx * W, by * H);
+    if (lagHands.some(h => Math.hypot(bx - h.x, by - h.y) < 0.12)) {
+      mgScore += 5;
+    }
+  }
+
+  ctx.restore();
+}
+
+// Start on Setup Screen (unless in phone mode)
+if (urlParams.get('mode') !== 'phone') {
+  showSetupScreen();
+}
+</script>
+</body>
+</html>
